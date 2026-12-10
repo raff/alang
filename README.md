@@ -43,13 +43,20 @@ go install github.com/agentlanguage/alang/cmd/alang@latest   # or: make install
 
 export ANTHROPIC_API_KEY=...     # for Claude
 export GEMINI_API_KEY=...        # for Gemini (optional)
+export OPENAI_API_KEY=...        # for OpenAI-compatible servers (optional)
+export OPENAI_BASE_URL=...       # default https://api.openai.com/v1
 alang                            # start the REPL
 alang examples/agents            # run a module (every .al file in the directory)
 ```
 
 In the REPL, `:help` lists commands and `:trace on` shows every agent call.
-Agents use `claude-opus-5` by default; set `model` on an agent, or
-`ALANG_MODEL`, to use `gemini-4-hydrogen` or `gemini-4-neon` instead.
+Agents use `ALANG_MODEL`, or else a model of the first provider with
+credentials set: `claude-opus-5`, `gemini-4-hydrogen`, or the first model of an
+OpenAI-compatible server (OpenAI, LiteLLM, vLLM, Ollama, ...). Set `model` on
+an agent to pick another: `claude-opus-5`, `gemini-4-hydrogen`,
+`gemini-4-neon`, or `openai/<model>` (sent to
+`$OPENAI_BASE_URL/chat/completions` without the prefix, and checked against
+the server's `/models` list). `alang --models` (or `:models`) lists them all.
 [editors/vscode](editors/vscode/README.md) has syntax highlighting for VS Code
 and Antigravity.
 
@@ -266,7 +273,7 @@ failures, teams of agents (pipelines, parallel reviewers, planners,
 delegation), agents that check their own work and retry or switch models,
 parallel batch jobs with limits and timeouts, agents that ask a person or a
 guard agent before acting, chats, shared libraries, and programs that mix
-Claude and Gemini.
+Claude, Gemini and OpenAI-compatible models.
 
 You can't build yet:
 

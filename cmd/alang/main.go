@@ -31,6 +31,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -49,6 +50,7 @@ const help = `alang REPL — a mini functional Python for agents
   :env             list global names
   :load FOLDER     run every .al file in a folder in this session
   :trace on|off    show agent tool calls (default on)
+  :models          list the models agents can use (* marks the default)
   :cancel          cancel background tasks started with spawn
   :quit            exit (or exit(), Ctrl-D)
 
@@ -61,12 +63,14 @@ running after their line finishes; await them later or :cancel them.
 `
 
 func main() {
-	// models named gemini-* run on Gemini, everything else on Claude
-	provider := llm.NewRouter(llm.NewAnthropic()).Route("gemini-", llm.NewGemini(nil)).Only(llm.Models...)
+	// models named gemini-* run on Gemini, openai/* on an OpenAI-compatible
+	// server, everything else on Claude
+	provider := llm.NewRouter(llm.NewAnthropic()).
+		Route("gemini-", llm.NewGemini(nil)).
+		Route(llm.OpenAIPrefix, openai).
+		Only(append(slices.Clip(llm.Models), llm.OpenAIPrefix)...)
 	in := lang.New(provider)
-	if m := os.Getenv("ALANG_MODEL"); m != "" {
-		in.Model = m
-	}
+	in.Model = defaultModel()
 	tracing := true
 	in.Trace = func(e lang.Event) {
 		if tracing {
@@ -84,6 +88,9 @@ func main() {
 			return
 		case "--allow-bypass":
 			in.AllowBypass = true
+		case "-models", "--models":
+			printModels(os.Stdout, in.Model)
+			return
 		default:
 			if strings.HasPrefix(a, "-") {
 				fatal(fmt.Errorf("unknown flag %s\n\n%s", a, usage))
@@ -116,11 +123,13 @@ func main() {
 }
 
 const usage = `usage: alang [--allow-bypass] [folder | file.al]
+       alang --models
 
 A program is a folder: every .al file in it runs as one unit.
 
   --allow-bypass   let agents use permissions="bypass", which skips
                    approval for every tool call
+  --models         list the models agents can use (* marks the default)
 
 `
 
@@ -380,6 +389,8 @@ func command(in *lang.Interp, cmd string, tracing *bool) (quit bool) {
 		if _, err := in.Eval(context.Background(), "load("+strconv.Quote(arg)+")"); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", lang.Message(err))
 		}
+	case "models":
+		printModels(os.Stdout, in.Model)
 	case "trace":
 		switch arg {
 		case "on":

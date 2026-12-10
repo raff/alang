@@ -705,7 +705,7 @@ The agent settings are:
 |---|---|---|---|
 | `name` | str | the variable it is assigned to | the name used in traces and when the agent is a tool |
 | `description` | str | `""` | describes the agent when it is delegated to |
-| `model` | str | the interpreter's default (§16.3) | model ID: `claude-opus-5`, `gemini-4-hydrogen` or `gemini-4-neon`; others raise an error when the agent runs. Names starting with `gemini-` use Gemini |
+| `model` | str | the interpreter's default (§16.3) | model ID: `claude-opus-5`, `gemini-4-hydrogen` or `gemini-4-neon`; or `openai/<model>` for a model the OpenAI-compatible server lists (`OPENAI_BASE_URL`, `OPENAI_API_KEY`; any name if it has no `/models`); others raise an error when the agent runs. Names starting with `gemini-` use Gemini |
 | `instructions` | str or function | `""` | what the agent should do; sent as the system prompt (see below) |
 | `tools` | tool-like or list | none | see §10.3 |
 | `max_turns` | int | `20` | maximum model calls in one run's tool loop |
@@ -1192,4 +1192,6 @@ REPL commands:
 |---|---|
 | `ANTHROPIC_API_KEY` | credentials for Claude models |
 | `GEMINI_API_KEY` | credentials for Gemini models (`gemini-*`) |
-| `ALANG_MODEL` | the default model for agents and `llm()`, one of the allowed models (§10); otherwise `claude-opus-5` |
+| `OPENAI_API_KEY` | credentials for OpenAI-compatible models (`openai/*`) |
+| `OPENAI_BASE_URL` | the OpenAI-compatible server, default `https://api.openai.com/v1` |
+| `ALANG_MODEL` | the default model for agents and `llm()`, one of the allowed models (§10). Otherwise the first provider with credentials set: `claude-opus-5` (`ANTHROPIC_API_KEY`), `gemini-4-hydrogen` (`GEMINI_API_KEY`, `GOOGLE_API_KEY`), the first model the OpenAI-compatible server lists (`OPENAI_BASE_URL`, `OPENAI_API_KEY`), else `claude-opus-5` |

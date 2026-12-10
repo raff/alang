@@ -45,15 +45,18 @@ func (r *Router) Route(prefix string, p Provider) *Router {
 }
 
 // Only restricts the router to the given models. Requests for any other
-// model fail without reaching a provider. An empty model is always allowed;
-// it leaves the choice to the default provider.
+// model fail without reaching a provider. An entry ending in "/" allows
+// every model with that prefix. An empty model is always allowed; it leaves
+// the choice to the default provider.
 func (r *Router) Only(models ...string) *Router {
 	r.allowed = models
 	return r
 }
 
 func (r *Router) Run(ctx context.Context, req Request) (*Result, error) {
-	if r.allowed != nil && req.Model != "" && !slices.Contains(r.allowed, req.Model) {
+	if r.allowed != nil && req.Model != "" && !slices.ContainsFunc(r.allowed, func(m string) bool {
+		return m == req.Model || strings.HasSuffix(m, "/") && strings.HasPrefix(req.Model, m)
+	}) {
 		return nil, fmt.Errorf("model %q is not allowed; use one of %s", req.Model, strings.Join(r.allowed, ", "))
 	}
 	p, best := r.Default, -1
