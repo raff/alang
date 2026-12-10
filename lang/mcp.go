@@ -33,6 +33,7 @@ type MCPServer struct {
 	*Toolset
 	session *mcp.ClientSession
 	named   atomic.Bool
+	meta    mcp.Meta // sent as _meta on every tool call
 }
 
 func (s *MCPServer) autoName(name string) {
@@ -57,6 +58,8 @@ func (in *Interp) connectMCP(ctx context.Context, kw *Dict) (*MCPServer, error) 
 	var args []string
 	var env []string
 	headers := map[string]string{}
+	var oauth *mcpOAuth
+	var meta mcp.Meta
 	for _, k := range kw.keys {
 		v := kw.m[k]
 		var err error
@@ -92,6 +95,14 @@ func (in *Interp) connectMCP(ctx context.Context, kw *Dict) (*MCPServer, error) 
 			for _, hk := range d.keys {
 				headers[hk] = Str(d.m[hk])
 			}
+		case "oauth":
+			oauth, err = parseOAuth(v)
+		case "meta":
+			d, ok := v.(*Dict)
+			if !ok {
+				return nil, fmt.Errorf("mcp: meta must be a dict")
+			}
+			meta, _ = ToJSON(d).(map[string]any)
 		case "description":
 		default:
 			return nil, fmt.Errorf("mcp: unknown field %q", k)
@@ -105,6 +116,8 @@ func (in *Interp) connectMCP(ctx context.Context, kw *Dict) (*MCPServer, error) 
 	switch {
 	case command != "" && url != "":
 		return nil, fmt.Errorf("mcp %s: use either command or url, not both", name)
+	case command != "" && oauth != nil:
+		return nil, fmt.Errorf("mcp %s: oauth needs url, not command", name)
 	case command != "":
 		cmd := exec.Command(command, args...)
 		cmd.Env = append(os.Environ(), env...)
@@ -114,6 +127,13 @@ func (in *Interp) connectMCP(ctx context.Context, kw *Dict) (*MCPServer, error) 
 		t := &mcp.StreamableClientTransport{Endpoint: url}
 		if len(headers) > 0 {
 			t.HTTPClient = headerClient(headers)
+		}
+		if oauth != nil {
+			h, err := newOAuthHandler(url, oauth, in.Err)
+			if err != nil {
+				return nil, fmt.Errorf("mcp %s: %w", name, err)
+			}
+			t.OAuthHandler = h
 		}
 		transport = t
 	default:
@@ -125,6 +145,7 @@ func (in *Interp) connectMCP(ctx context.Context, kw *Dict) (*MCPServer, error) 
 		return nil, err
 	}
 	s.named.Store(named)
+	s.meta = meta
 	return s, nil
 }
 
@@ -175,15 +196,19 @@ func (s *MCPServer) addTool(t *mcp.Tool) {
 		case kw != nil:
 			input = ToJSON(kw).(map[string]any)
 		}
-		res, err := s.session.CallTool(ctx, &mcp.CallToolParams{Name: toolName, Arguments: input})
+		res, err := s.session.CallTool(ctx, &mcp.CallToolParams{Meta: s.meta, Name: toolName, Arguments: input})
 		if err != nil {
 			return nil, err
 		}
-		text := contentText(res)
 		if res.IsError {
-			return nil, fmt.Errorf("%s", text)
+			return nil, fmt.Errorf("%s", contentText(res))
 		}
-		return text, nil
+		// Structured content is the tool's result as data; the text is then
+		// usually a summary or a copy of it.
+		if res.StructuredContent != nil {
+			return FromJSON(roundTrip(res.StructuredContent)), nil
+		}
+		return contentText(res), nil
 	}}
 	s.add(tool, t.Name)
 }

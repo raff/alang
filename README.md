@@ -167,7 +167,11 @@ archivist = agent(tools=[mcp(command="npx", args=["-y", "@modelcontextprotocol/s
 
 `bash` isn't confined to a directory, so edits and shell commands ask first (see
 [Permissions](#permissions)). Remote MCP servers take `url` instead of
-`command`.
+`command`. Add `oauth=True` for servers that need a login (alang opens the
+login page in your browser and saves the token), or
+`oauth={"client_id": ..., "client_secret": ...}` for servers such as GitHub's
+that need an app you register (callback `http://localhost:3142/callback`).
+`meta={...}` is sent as `_meta` on every tool call. See [SPEC.md](SPEC.md) §12.2.
 
 ## Agents
 

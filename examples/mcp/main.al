@@ -32,3 +32,17 @@ print(archivist(
 #     url="https://example.com/mcp",
 #     headers={"Authorization": f"Bearer {env('DOCS_TOKEN')}"},
 # )
+
+# servers that need an OAuth login: alang opens the login page in your
+# browser and saves the token, so later runs reuse it
+#
+# tracker = mcp(url="https://example.com/mcp", oauth=True)
+
+# servers that don't support dynamic registration, such as GitHub's: register
+# an OAuth app with the callback URL http://localhost:3142/callback and pass
+# its client ID and secret
+#
+# gh = mcp(
+#     url="https://api.githubcopilot.com/mcp/",
+#     oauth={"client_id": "Ov23li...", "client_secret": env("GH_CLIENT_SECRET")},
+# )

@@ -503,7 +503,18 @@ func TestMCP(t *testing.T) {
 	}
 	mcp.AddTool(server, &mcp.Tool{Name: "greet-user", Description: "Greets someone."},
 		func(ctx context.Context, req *mcp.CallToolRequest, args greetArgs) (*mcp.CallToolResult, any, error) {
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "hello " + args.Name}}}, nil, nil
+			text := "hello " + args.Name
+			if subj, ok := req.Params.Meta["openai/subject"]; ok {
+				text += fmt.Sprintf(" (%v)", subj)
+			}
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
+		})
+	mcp.AddTool(server, &mcp.Tool{Name: "export"},
+		func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
+			return &mcp.CallToolResult{
+				Content:           []mcp.Content{&mcp.TextContent{Text: "done"}},
+				StructuredContent: map[string]any{"download_url": "https://x/doc", "pages": 7},
+			}, nil, nil
 		})
 	ct, st := mcp.NewInMemoryTransports()
 	ctx := context.Background()
@@ -526,6 +537,9 @@ func TestMCP(t *testing.T) {
 	if v := eval(t, in, `svc.greet_user(name="ada")`); v != "hello ada" {
 		t.Errorf("direct call: %v", v)
 	}
+	if v := eval(t, in, `svc.export()["download_url"] + " " + str(svc.export()["pages"])`); v != "https://x/doc 7" {
+		t.Errorf("structured content: %v", v)
+	}
 	if v := eval(t, in, `svc.only("greet-user") |> len`); v != int64(1) {
 		t.Errorf("only: %v", v)
 	}
@@ -535,7 +549,23 @@ greeter = agent(tools=[svc], approver=lambda req: req.tool == "greet-user")
 	if v := eval(t, in, `greeter('call greet-user {"name": "bob"}')`); v != "tool said: hello bob" {
 		t.Errorf("agent via mcp: %v", v)
 	}
-	schema, _ := json.Marshal(log[0].Tools[0].Schema)
+	eval(t, in, `exporter = agent(tools=[svc.only("export")], approver=lambda req: True)`)
+	if v, _ := eval(t, in, `exporter('call export {}')`).(string); !strings.Contains(v, `"download_url"`) || strings.Contains(v, "done") {
+		t.Errorf("agent sees structured content as JSON: %v", v)
+	}
+	srv.meta = mcp.Meta{"openai/subject": "u-1"}
+	if v := eval(t, in, `svc.greet_user(name="ada")`); v != "hello ada (u-1)" {
+		t.Errorf("call with meta: %v", v)
+	}
+	if _, err := in.Eval(ctx, `mcp(url="http://127.0.0.1:1/mcp", meta="x")`); err == nil || !strings.Contains(err.Error(), "meta must be a dict") {
+		t.Errorf("bad meta: %v", err)
+	}
+	var schema []byte
+	for _, tool := range log[0].Tools {
+		if tool.Name == "greet-user" {
+			schema, _ = json.Marshal(tool.Schema)
+		}
+	}
 	if !strings.Contains(string(schema), "who to greet") {
 		t.Errorf("schema = %s", schema)
 	}
